@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Shop Till</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:ui-rounded,system-ui,sans-serif;background:#2f6fb2;color:#14202e;padding:12px}
+main{max-width:480px;margin:auto}h1{color:#fff;text-align:center;margin:4px 0 10px;font-size:26px}
+.card{background:#fff;border-radius:16px;padding:12px;margin-bottom:10px}
+#screen{background:#13251a;color:#7dff9b;font-family:monospace;border-radius:12px;padding:14px;text-align:center;font-size:22px;min-height:76px;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:14px;padding:12px;background:#e4e9f0;color:#14202e;cursor:pointer}
+.big{display:block;width:100%;font-size:26px;padding:20px;text-align:center;margin-bottom:10px;background:#ffd23f}
+.pay{background:#2fbf5b;color:#fff}
+.row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed #ccd}.row span:nth-child(2){flex:1}
+#total{display:flex;justify-content:space-between;font-size:26px;font-weight:800;padding:10px 0}
+input{font:inherit;padding:8px;border:2px solid #ccd;border-radius:8px;min-width:0}
+canvas{width:48px;height:48px;border:1px solid #ccd;border-radius:6px;background:#fff}
+#choose{display:none}#choose button{margin:4px}summary{font-weight:700}
+input[type=file]{display:none}
+#cam{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:#000;margin-bottom:10px}#cam[hidden]{display:none}
+video{width:100%;height:100%;object-fit:cover}#aim{position:absolute;inset:18%;border:4px solid #f33;border-radius:12px}
+</style></head><body><main>
+<h1>🛒 My Shop Till</h1>
+<div id="screen" aria-live="polite">Hello! Scan your shopping</div>
+<div id="cam" hidden><video id="video" playsinline muted></video><div id="aim"></div></div>
+<button id="live" class="big">🔦 START SCANNER</button>
+<label class="btn big" id="photo" tabindex="0" style="font-size:18px;padding:12px">📷 Scan with a photo<input id="scan" type="file" accept="image/*" capture="environment"></label>
+<div id="choose" class="card"></div>
+<div class="card"><div id="list"></div><div id="total"><span>Total</span><span id="sum">£0.00</span></div>
+<button id="pay" class="big pay">💳 PAY</button><button id="undo">↩ Remove last</button> <button id="clear">🧾 New customer</button></div>
+<details class="card"><summary>⚙️ Grown-ups: items and squares</summary><div id="items"></div>
+<p><label class="btn" tabindex="0">➕ Add a new square<input id="teach" type="file" accept="image/*" capture="environment"></label></p>
+<p>Tip: get close, use good light, and keep one drawing on plain white paper in the photo.</p></details>
+</main><script>
+/*CORE*/
+const N=32;
+function findShape(d,w,h){
+ const n=w*h,L=new Float32Array(n),S=new Float32Array(n),I=new Float64Array((w+1)*(h+1));
+ for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){const i=y*w+x,R=d[i*4],G=d[i*4+1],B=d[i*4+2],mx=Math.max(R,G,B);L[i]=.3*R+.59*G+.11*B;S[i]=mx?(mx-Math.min(R,G,B))/mx:0;r+=L[i];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
+ const k=Math.round(Math.max(w,h)*.18),m=new Uint8Array(n);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const a=Math.max(0,x-k),b=Math.min(w,x+k+1),c=Math.max(0,y-k),e=Math.min(h,y+k+1),W=w+1;
+  const mean=(I[e*W+b]-I[c*W+b]-I[e*W+a]+I[c*W+a])/((b-a)*(e-c));m[y*w+x]=L[y*w+x]<mean*.68?1:0}
+ const seen=new Uint8Array(n);let best=null;
+ for(let s=0;s<n;s++){if(!m[s]||seen[s])continue;const st=[s],px=[];seen[s]=1;let x0=w,x1=0,y0=h,y1=0,ink=0;
+  while(st.length){const i=st.pop(),x=i%w,y=i/w|0;px.push(i);ink+=L[i];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy,j=Y*w+X;if(X>=0&&Y>=0&&X<w&&Y<h&&m[j]&&!seen[j]){seen[j]=1;st.push(j)}}}
+  const bw=x1-x0+1,bh=y1-y0+1;
+  if(px.length<n*.001||x0<2||y0<2||x1>w-3||y1>h-3||Math.max(bw/bh,bh/bw)>4||px.length/(bw*bh)<.2)continue;
+  ink/=px.length;const p=Math.round(Math.max(bw,bh)*.18)+3;let good=0,all=0;
+  for(let y=y0-p;y<=y1+p;y++)for(let x=x0-p;x<=x1+p;x++){if(x>=x0-3&&x<=x1+3&&y>=y0-3&&y<=y1+3)continue;all++;if(x>=0&&y>=0&&x<w&&y<h){const j=y*w+x;if(L[j]>ink*1.4+12&&S[j]<.3)good++}}
+  const paper=good/all;if(paper<.85)continue;
+  const cd=Math.hypot((x0+x1)/2/w-.5,(y0+y1)/2/h-.5),score=px.length*paper**4*(1-cd);
+  if(!best||score>best.score)best={score,pts:px.map(i=>[i%w,i/w|0])}}
+ return best?normalise(best.pts):null}
+function normalise(pts,ang=0){
+ const c=Math.cos(ang),s=Math.sin(ang),q=pts.map(([x,y])=>[x*c-y*s,x*s+y*c]);
+ let a=1e9,b=-1e9,e=1e9,f=-1e9;for(const [x,y] of q){a=Math.min(a,x);b=Math.max(b,x);e=Math.min(e,y);f=Math.max(f,y)}
+ const z=Math.max(b-a,f-e)+1,ox=(z-(b-a+1))/2,oy=(z-(f-e+1))/2,sum=new Float32Array(N*N),cnt=new Float32Array(N*N);
+ // sample backwards so there are no holes when scaling
+ const set=new Set(pts.map(p=>p[0]+','+p[1]));
+ for(let v=0;v<N*3;v++)for(let u=0;u<N*3;u++){const X=(u+.5)/(N*3)*z-ox+a-.5,Y=(v+.5)/(N*3)*z-oy+e-.5;
+  const x=Math.round(X*c+Y*s),y=Math.round(-X*s+Y*c),i=(v/3|0)*N+(u/3|0);cnt[i]++;if(set.has(x+','+y))sum[i]++}
+ return Array.from(sum,(t,i)=>t/cnt[i]>.5?1:0)}
+function turns(mask){const pts=[];mask.forEach((v,i)=>{if(v)pts.push([i%N,i/N|0])});return Array.from({length:36},(_,i)=>normalise(pts,i*Math.PI/18))}
+function iou(a,b){let i=0,u=0;for(let k=0;k<a.length;k++){i+=a[k]&b[k];u+=a[k]|b[k]}return u?i/u:0}
+const similarity=(shot,tpl)=>Math.max(...turns(tpl).map(t=>iou(shot,t)));
+/*END*/
+const STARTERS=[{"icon":"🍎","name":"Apple","price":0.3,"masks":[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]},{"icon":"🥛","name":"Milk","price":1.2,"masks":[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,1,1,1,0,0,0,1,1,1,1,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,1,1,1,1,0,1,1,1,1,1,1,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]}];
+let items=STARTERS,basket=[];
+try{items=JSON.parse(localStorage.getItem('till-items'))||STARTERS}catch(e){}
+const save=()=>{try{localStorage.setItem('till-items',JSON.stringify(items))}catch(e){}};
+const $=id=>document.getElementById(id),money=v=>'£'+v.toFixed(2);
+const say=t=>$('screen').textContent=t;
+let ac;
+function audio(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}
+function tone(f,t,len){try{audio();const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+t;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.15,s);g.gain.exponentialRampToValueAtTime(.001,s+len);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+len)}catch(e){}}
+function render(){
+ $('list').replaceChildren(...basket.map(it=>{const r=document.createElement('div');r.className='row';for(const t of [it.icon,it.name,money(it.price)]){const s=document.createElement('span');s.textContent=t;r.append(s)}return r}));
+ $('sum').textContent=money(basket.reduce((a,b)=>a+b.price,0))}
+function add(it){basket.push({icon:it.icon,name:it.name,price:it.price});render();say(it.icon+' '+it.name+'  '+money(it.price));tone(1500,0,.25)}
+function thumb(mask){const c=document.createElement('canvas');c.width=c.height=N+4;const g=c.getContext('2d');mask.forEach((v,i)=>{if(v)g.fillRect(i%N+2,(i/N|0)+2,1,1)});return c}
+function renderItems(){
+ $('items').replaceChildren(...items.map((it,n)=>{const r=document.createElement('div');r.className='row';r.append(thumb(it.masks[0]));
+  const field=(key,style,label)=>{const i=document.createElement('input');i.value=key=='price'?it.price.toFixed(2):it[key];i.style.cssText=style;i.setAttribute('aria-label',label);if(key=='price')i.inputMode='decimal';i.onchange=()=>{it[key]=key=='price'?Math.max(0,parseFloat(i.value)||0):i.value;save();renderItems()};r.append(i)};
+  field('icon','width:48px','Picture');field('name','flex:1;width:60px','Name');field('price','width:66px','Price');
+  const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Delete');x.onclick=()=>{items.splice(n,1);save();renderItems()};r.append(x);return r}))}
+function read(file){return new Promise((ok,no)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const k=480/Math.max(img.width,img.height),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(findShape(g.getImageData(0,0,c.width,c.height).data,c.width,c.height))};img.onerror=no;img.src=url})}
+function handle(input,fn){input.onclick=()=>{try{audio()}catch(e){}};input.onchange=async()=>{const f=input.files[0];input.value='';if(!f)return;$('choose').style.display='none';say('Scanning…');
+ try{const m=await read(f);if(!m){tone(200,0,.4);say('No square found. Try again!')}else fn(m)}catch(e){say('Could not read photo')}}}
+const rank=m=>items.map(it=>({it,s:Math.max(...it.masks.map(t=>similarity(m,t)))})).sort((a,b)=>b.s-a.s);
+const sure=r=>r[0]&&r[0].s>.62&&(!r[1]||r[0].s-r[1].s>.05)?r[0].it:null;
+let stream=null,timer,last=null,hits=0,gone=0,locked=null,starting=false;
+function stop(){clearTimeout(timer);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;$('cam').hidden=true;$('live').textContent='🔦 START SCANNER'}
+const frame=document.createElement('canvas');frame.width=frame.height=360;
+function tick(){if(!stream)return;const v=$('video'),z=Math.min(v.videoWidth,v.videoHeight);
+ if(z){const g=frame.getContext('2d',{willReadFrequently:true});g.drawImage(v,(v.videoWidth-z)/2,(v.videoHeight-z)/2,z,z,0,0,360,360);
+  const m=findShape(g.getImageData(0,0,360,360).data,360,360),it=m?sure(rank(m)):null;
+  // beep once per showing: the card must leave view before it can be added again
+  if(!it){if(++gone>=3){locked=null;last=null}}else{gone=0;hits=it===last?hits+1:1;last=it;if(hits>=3&&locked!==it){locked=it;add(it)}}}
+ timer=setTimeout(tick,200)}
+$('live').onclick=async()=>{if(stream)return stop();if(starting)return;starting=true;try{audio()}catch(e){}
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});$('cam').hidden=false;$('video').srcObject=stream;await $('video').play();$('live').textContent='⏹ STOP SCANNER';last=locked=null;say('Show me your shopping');tick()}
+ catch(e){stop();say('Camera blocked. Use photo button')}starting=false};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+handle($('scan'),m=>{stop();
+ const r=rank(m),hit=sure(r);
+ if(hit)return add(hit);
+ tone(200,0,.4);say('Hmm… which one is it?');const box=$('choose');box.style.display='block';box.replaceChildren();
+ for(const {it} of r){const b=document.createElement('button');b.textContent=it.icon+' '+it.name;b.onclick=()=>{it.masks=[it.masks[0],...it.masks.slice(1).slice(-3),m];save();box.style.display='none';add(it)};box.append(b)}
+ const c=document.createElement('button');c.textContent='✕ Cancel';c.onclick=()=>{box.style.display='none';say('Scan again')};box.append(c)});
+handle($('teach'),m=>{stop();items.push({icon:'🛍️',name:'New item',price:1,masks:[m]});save();renderItems();tone(1000,0,.15);say('Square saved! Name it below')});
+document.querySelectorAll('label.btn').forEach(l=>l.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();l.querySelector('input').click()}});
+$('pay').onclick=()=>{if(!basket.length)return say('Basket is empty');say('Paid '+$('sum').textContent+'. Thank you! 😊');[880,1175,1568].forEach((f,i)=>tone(f,i*.12,.3));basket=[];render()};
+$('undo').onclick=()=>{basket.pop();render();say('Removed')};
+$('clear').onclick=()=>{basket=[];render();say('Hello! Scan your shopping')};
+render();renderItems();
+</script></body></html>
